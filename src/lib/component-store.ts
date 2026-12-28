@@ -49,7 +49,7 @@ export interface SelectConfig<T> {
 }
 
 export const INITIAL_STATE_INJECTION_TOKEN = new InjectionToken<unknown>(
-  'https://github.com/emmat-york/ngrx-component-store',
+  'ngrx-style-component-store INITIAL_STATE',
 );
 
 @Injectable()

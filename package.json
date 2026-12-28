@@ -1,5 +1,5 @@
 {
-  "name": "@emmat-york/component-store",
+  "name": "ngrx-style-component-store",
   "version": "1.0.0",
   "description": "Typed local state, selectors and RxJS effects for Angular components.",
   "author": "Andrei Filimonchyk",

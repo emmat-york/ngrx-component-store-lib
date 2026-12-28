@@ -1,4 +1,4 @@
-# @emmat-york/component-store
+# ngrx-style-component-store
 
 Manage local state in Angular with typed RxJS selectors, immutable updates and effects. Each
 component can own its own store. The package uses Angular and RxJS as peer dependencies and runs
@@ -9,7 +9,7 @@ independently of NgRx.
 Use Angular `>=17.3.6 <23` and RxJS `^7.8.1` in the consuming application.
 
 ```sh
-npm install @emmat-york/component-store
+npm install ngrx-style-component-store
 ```
 
 ## Give each component its own store
@@ -20,7 +20,7 @@ subscriptions when the component is destroyed.
 ```ts
 import { AsyncPipe } from '@angular/common';
 import { Component, inject, Injectable } from '@angular/core';
-import { ComponentStore } from '@emmat-york/component-store';
+import { ComponentStore } from 'ngrx-style-component-store';
 
 @Injectable()
 export class CounterStore extends ComponentStore<{ count: number }> {
@@ -53,8 +53,8 @@ export class CounterComponent {
 
 You can also provide `ComponentStore` directly alongside
 `{ provide: INITIAL_STATE_INJECTION_TOKEN, useValue: { count: 0 } }`. Import both symbols from
-`@emmat-york/component-store` and use `inject(ComponentStore<{ count: number }>)` in the component.
-The store uses Angular's injection context to manage its lifetime.
+`ngrx-style-component-store` and use `inject(ComponentStore<{ count: number }>)` in the
+component. The store uses Angular's injection context to manage its lifetime.
 
 ## Read and update state
 
@@ -126,8 +126,8 @@ npm run pack:lib
 - `npm test` type-checks the source and specs, then runs the full Jasmine suite.
 - `npm run build` creates the partial Ivy package in `dist/`. Use `npm run watch` during development.
 - `npm run pack:lib` builds and packs `dist/` into a local `.tgz` archive in the project root.
-  To try it in an Angular app, run `npm install /path/to/emmat-york-component-store-1.0.0.tgz`
-  from that app.
+  To try it in an Angular app, run
+  `npm install /path/to/ngrx-style-component-store-1.0.0.tgz` from that app.
 
 Edit the exported API in `src/public-api.ts`. Only the compiled package in `dist/` is intended
 for distribution. The source manifest blocks accidental publication from the project root.
