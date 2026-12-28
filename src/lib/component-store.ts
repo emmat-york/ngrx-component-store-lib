@@ -1,7 +1,6 @@
 import {
   distinctUntilChanged,
   BehaviorSubject,
-  queueScheduler,
   Subject,
   combineLatest,
   isObservable,
@@ -10,7 +9,7 @@ import {
   shareReplay,
   identity,
   map,
-  of,
+  takeUntil,
   ObservedValueOf,
 } from 'rxjs';
 import {
@@ -57,6 +56,7 @@ export class ComponentStore<State extends object> implements OnDestroy {
   protected readonly state$: Observable<State>;
 
   private readonly stateSubject$: BehaviorSubject<State>;
+  private readonly pendingUpdates: Array<(state: State) => State> = [];
   private readonly destroyRef = inject(DestroyRef);
 
   constructor(@Inject(INITIAL_STATE_INJECTION_TOKEN) state: State) {
@@ -165,7 +165,7 @@ export class ComponentStore<State extends object> implements OnDestroy {
 
       return this.state$.pipe(
         config?.debounce ? debounceSync() : identity,
-        map(selectFn),
+        map(state => selectFn(state)),
         distinctUntilChanged(config?.equal),
         shareReplay({ bufferSize: 1, refCount: true }),
         takeUntilDestroyed(this.destroyRef),
@@ -257,27 +257,47 @@ export class ComponentStore<State extends object> implements OnDestroy {
    * @param effectFn A function that takes an origin Observable input and
    * returns an Observable. The Observable that is returned will be automatically subscribed.
    * @return A trigger whose subscription controls the input stream. All calls share
-   * one effect subscription. Handle recoverable errors inside the effect pipeline.
+   * one effect subscription. When it ends, active inputs are unsubscribed and later
+   * calls return a closed subscription. Handle recoverable errors inside the effect pipeline.
    **/
   effect<Value>(
     effectFn: (source$: Observable<Value>) => Observable<unknown>,
   ): (staticValueOrSource: Value | Observable<Value>) => Subscription {
     const origin$ = new Subject<Value>();
-    effectFn(origin$).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    const stopped$ = new Subject<void>();
 
-    return (staticValueOrSource: Value | Observable<Value>) => {
-      const source$ = isObservable(staticValueOrSource)
-        ? staticValueOrSource
-        : of(staticValueOrSource);
+    const effectSubscription = effectFn(origin$)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
+    effectSubscription.add(() => stopped$.next());
 
-      return source$
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(value => origin$.next(value));
+    return input => {
+      if (effectSubscription.closed) return Subscription.EMPTY;
+
+      if (!isObservable(input)) {
+        origin$.next(input);
+        return Subscription.EMPTY;
+      }
+
+      // Register cancellation before the input can emit synchronously.
+      return input.pipe(takeUntil(stopped$)).subscribe(value => origin$.next(value));
     };
   }
 
   private commit(update: (state: State) => State): void {
-    // Defer nested writes until the current notification reaches all subscribers.
-    queueScheduler.schedule(() => this.stateSubject$.next(update(this.get())));
+    // Keep the current write-in the queue so nested writes append to the same loop.
+    this.pendingUpdates.push(update);
+
+    if (this.pendingUpdates.length > 1) {
+      return;
+    }
+
+    try {
+      for (const apply of this.pendingUpdates) {
+        this.stateSubject$.next(apply(this.get()));
+      }
+    } finally {
+      this.pendingUpdates.length = 0;
+    }
   }
 }

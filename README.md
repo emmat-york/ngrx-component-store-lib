@@ -67,8 +67,9 @@ Use a plain object for state. Treat snapshots and nested values as read-only.
 | `patchState(partial)`                  | Shallow-merge an object or the result of a function. Nested objects are replaced.                                                               |
 | `updater(fn)`                          | Create a reusable function that applies `fn(state, payload)`. Return the next state from `fn`. The payload is optional if `fn` only uses state. |
 
-Updates run synchronously. If a subscriber triggers another update, the store finishes delivering
-the current update to all subscribers before applying the next one.
+Each store processes updates synchronously. If a subscriber writes back to the same store, the store
+finishes notifying all subscribers before applying queued updates in order. A write to another idle
+store takes effect immediately.
 
 ## Select values
 
@@ -108,8 +109,11 @@ readonly resetAfter = this.effect<number>(delays$ =>
 Calling `store.resetAfter(1000)` twice restarts the timer. Unsubscribing from the returned
 `Subscription` stops forwarding values from that call's input. The shared effect stays active.
 
+When the shared effect completes (for example, through `take(1)`) or errors, it unsubscribes from
+all active inputs. Later triggers return a closed `Subscription` without starting new inputs.
+
 For HTTP requests, handle recoverable errors with `catchError` inside the request observable passed
-to `switchMap`. An unhandled error terminates the shared effect, so later triggers have no effect.
+to `switchMap` to keep the shared effect active.
 
 ## Develop the library
 

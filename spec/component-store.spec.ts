@@ -3,8 +3,8 @@ import 'zone.js/testing';
 import '@angular/compiler';
 import { EnvironmentInjector, Injector } from '@angular/core';
 import { ComponentStore, INITIAL_STATE_INJECTION_TOKEN } from '../src/public-api';
-import { fakeAsync, flushMicrotasks } from '@angular/core/testing';
-import { of, scan, Subject, switchMap, tap } from 'rxjs';
+import { fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { defer, of, scan, Subject, switchMap, take, tap } from 'rxjs';
 
 interface ComponentStoreState {
   name: string;
@@ -30,14 +30,17 @@ describe('ComponentStore', () => {
   let injector: EnvironmentInjector | undefined;
   let componentStore: ComponentStore<ComponentStoreState>;
 
-  beforeEach(() => {
-    injector = Injector.create({
+  function createInjector() {
+    return Injector.create({
       providers: [
         ComponentStore,
         { provide: INITIAL_STATE_INJECTION_TOKEN, useValue: INITIAL_STATE },
       ],
     }) as EnvironmentInjector;
+  }
 
+  beforeEach(() => {
+    injector = createInjector();
     componentStore = injector.get(ComponentStore<ComponentStoreState>);
   });
 
@@ -239,6 +242,48 @@ describe('ComponentStore', () => {
   });
 
   describe('nested state updates', () => {
+    it('should apply writes to a different store immediately', () => {
+      const otherInjector = createInjector();
+      try {
+        const other = otherInjector.get(ComponentStore<ComponentStoreState>);
+        let snapshot: number | undefined;
+
+        componentStore
+          .select(state => state.age)
+          .subscribe(age => {
+            if (age === 31) {
+              other.patchState({ age: 40 });
+              snapshot = other.get().age;
+            }
+          });
+
+        componentStore.patchState({ age: 31 });
+
+        expect(snapshot).toBe(40);
+        expect(componentStore.get().age).toBe(31);
+      } finally {
+        otherInjector.destroy();
+      }
+    });
+
+    it('should discard pending writes after a failed update and accept new writes', () => {
+      componentStore
+        .select(state => state.age)
+        .subscribe(age => {
+          if (age === 31) {
+            componentStore.setState(() => {
+              throw new Error('failed update');
+            });
+            componentStore.patchState({ name: 'discarded' });
+          }
+        });
+
+      expect(() => componentStore.patchState({ age: 31 })).toThrowError('failed update');
+      componentStore.patchState(state => ({ age: state.age + 1 }));
+
+      expect(componentStore.get()).toEqual({ ...INITIAL_STATE, age: 32 });
+    });
+
     it('should deliver updates to all subscribers in order', () => {
       const age$ = componentStore.select(state => state.age);
       const ages: number[] = [];
@@ -280,6 +325,71 @@ describe('ComponentStore', () => {
   });
 
   describe('effect', () => {
+    it('should forward a payload with a schedule method unchanged', () => {
+      const job = { schedule: jasmine.createSpy('schedule') };
+      const jobs: Array<typeof job> = [];
+      const trigger = componentStore.effect<typeof job>(source$ =>
+        source$.pipe(tap(value => jobs.push(value))),
+      );
+
+      const sub = trigger(job);
+
+      expect(job.schedule).not.toHaveBeenCalled();
+      expect(jobs.length).toBe(1);
+      expect(jobs[0]).toBe(job);
+      expect(sub.closed).toBeTrue();
+    });
+
+    it('should release all active inputs when the shared effect completes', () => {
+      const trigger = componentStore.effect<number>(source$ => source$.pipe(take(1)));
+      const first$ = new Subject<number>();
+      const second$ = new Subject<number>();
+      const first = trigger(first$);
+      const second = trigger(second$);
+
+      first$.next(1);
+
+      expect(first.closed).toBeTrue();
+      expect(second.closed).toBeTrue();
+      expect(first$.observed).toBeFalse();
+      expect(second$.observed).toBeFalse();
+    });
+
+    it('should stop a synchronous input as soon as the effect completes', () => {
+      const trigger = componentStore.effect<number>(source$ => source$.pipe(take(1)));
+      const produced: number[] = [];
+
+      trigger(of(1, 2, 3).pipe(tap(value => produced.push(value))));
+
+      expect(produced).toEqual([1]);
+    });
+
+    it('should release inputs and still report an unhandled effect error', fakeAsync(() => {
+      const input$ = new Subject<number>();
+      const request$ = new Subject<number>();
+      const error = new Error('request failed');
+      const trigger = componentStore.effect<number>(ids$ => ids$.pipe(switchMap(() => request$)));
+      const sub = trigger(input$);
+
+      input$.next(1);
+      request$.error(error);
+
+      expect(sub.closed).toBeTrue();
+      expect(input$.observed).toBeFalse();
+      expect(() => tick()).toThrow(error);
+    }));
+
+    it('should skip new input subscriptions after the effect completes', () => {
+      const trigger = componentStore.effect<number>(source$ => source$.pipe(take(1)));
+      const start = jasmine.createSpy('start', () => of(2)).and.callThrough();
+
+      trigger(1);
+      const sub = trigger(defer(start));
+
+      expect(start).not.toHaveBeenCalled();
+      expect(sub.closed).toBeTrue();
+    });
+
     it("'effect' should execute with static value", () => {
       const calls: string[] = [];
 
@@ -415,6 +525,7 @@ describe('ComponentStore', () => {
     expect(input$.observed).toBeFalse();
     expect(request$.observed).toBeFalse();
     expect(external$.observed).toBeFalse();
+    expect(load(input$).closed).toBeTrue();
   });
 
   it("'ngOnDestroy' should complete state$", () => {
@@ -432,6 +543,16 @@ describe('ComponentStore', () => {
   });
 
   describe('select(fn)', () => {
+    it('should pass only the state to the selector, just like get(fn)', () => {
+      const label = (state: ComponentStoreState, prefix = 'Age') => `${prefix}: ${state.age}`;
+      const values: string[] = [];
+
+      componentStore.select(label).subscribe(value => values.push(value));
+      componentStore.patchState({ age: 31 });
+
+      expect(values).toEqual(['Age: 30', componentStore.get(label)]);
+    });
+
     it("'select(fn)' should emit initial selected value immediately", () => {
       const values: number[] = [];
 
