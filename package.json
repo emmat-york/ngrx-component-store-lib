@@ -1,9 +1,17 @@
 {
   "name": "ngrx-style-component-store",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Typed local state, selectors and RxJS effects for Angular components.",
   "author": "emmat-york",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/emmat-york/ngrx-component-store-lib.git"
+  },
+  "homepage": "https://github.com/emmat-york/ngrx-component-store-lib#readme",
+  "bugs": {
+    "url": "https://github.com/emmat-york/ngrx-component-store-lib/issues"
+  },
   "keywords": [
     "angular",
     "rxjs",
