@@ -6,7 +6,7 @@ independently of NgRx.
 
 ## Install
 
-Use Angular `>=17.3.6 <23` and RxJS `^7.8.1` in the consuming application.
+Use Angular `^22.0.0` and RxJS `^7.8.1` in the consuming application.
 
 ```sh
 npm install ngrx-style-component-store
@@ -53,8 +53,8 @@ export class CounterComponent {
 
 You can also provide `ComponentStore` directly alongside
 `{ provide: INITIAL_STATE_INJECTION_TOKEN, useValue: { count: 0 } }`. Import both symbols from
-`ngrx-style-component-store` and use `inject(ComponentStore<{ count: number }>)` in the
-component. The store uses Angular's injection context to manage its lifetime.
+`ngrx-style-component-store` and use `inject(ComponentStore<{ count: number }>)` in the component.
+The store uses Angular's injection context to manage its lifetime.
 
 ## Read and update state
 
@@ -117,8 +117,9 @@ to `switchMap` to keep the shared effect active.
 
 ## Develop the library
 
-The source project runs on its own with Node.js and npm. The Angular 17 build uses
-`ng-packagr` directly. Jasmine runs the tests in Node with a real Angular injector.
+Use Node.js 24.15 or later in the 24.x line and npm to match CI. The Angular 22 build uses
+TypeScript 6.0 and `ng-packagr` directly. Jasmine runs the tests in Node with a real Angular
+injector.
 
 ```sh
 npm ci
@@ -127,12 +128,15 @@ npm run build
 npm run pack:lib
 ```
 
+- `npm run prettier:check` checks formatting without changing files. Run `npm run prettier` to apply
+  fixes.
 - `npm test` type-checks the source and specs, then runs the full Jasmine suite.
-- `npm run build` creates the partial Ivy package in `dist/`. Use `npm run watch` during development.
-- `npm run pack:lib` builds and packs `dist/` into a local `.tgz` archive in the project root.
-  To try it in an Angular app, run
-  `npm install /path/to/ngrx-style-component-store-1.0.0.tgz` from that app.
+- `npm run build` creates the partial Ivy package in `dist/`. Use `npm run watch` during
+  development.
+- `npm run pack:lib` builds and packs `dist/` into a local `.tgz` archive in the project root. To
+  try it in an Angular app, run `npm install /path/to/ngrx-style-component-store-1.0.0.tgz` from
+  that app.
 
-Edit the exported API in `src/public-api.ts`. Only the compiled package in `dist/` is intended
-for distribution. The source manifest blocks accidental publication from the project root.
-CI runs tests and creates a local archive. It has no publish step.
+Edit the exported API in `src/public-api.ts`. Only the compiled package in `dist/` is intended for
+distribution. The source manifest blocks accidental publication from the project root. CI runs tests
+and creates a local archive. It has no publish step.
